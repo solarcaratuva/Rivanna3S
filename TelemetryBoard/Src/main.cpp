@@ -24,12 +24,21 @@
 #include "lock.h"
 #include "UartCobs.h"
 #include "FaultHandler.h"
+#include "MotorControllerCanStructs.h"
+#include "EEPROM.h"
+#include "fatfs_sd.h"
+#include "Odometry.h"
 
 
 #define LOG_LEVEL DEBUG_LVL
+#define ODOMETRY_LOG_INTERVAL_MS 5000
 
 CanInterface main_can = CanInterface(CAN_TX, CAN_RX, CAN_STBY, 250000, CanNetwork::Main);
+uint16_t rpm = 0;
+Thread odometry_thread;
+Lock odometry_lock;
 static SdCard* global_sd_card = nullptr;
+static EEPROM* global_eeprom = nullptr;
 
 #define RADIO_QUEUE_DEPTH 32
 
@@ -91,8 +100,35 @@ void handle_all_messages(const SerializedCanMessage &msg) {
     // SD card is handled automatically through the log system
 }
 
+void handle_motor_controller_power_status(const SerializedCanMessage &msg) {
+    MotorControllerPowerStatus status{};
+    status.deserialize(&msg);
+    odometry_lock.lock();
+    rpm = status.motor_rpm;
+    odometry_lock.unlock();
+}
+
 void missed_heartbeat_callback() {
     log_fault("missed heartbeat callback func xxxx");
+}
+
+void log_odometry() {
+    Odometry odometry(global_eeprom);
+
+    Clock clock;
+    while (true) {
+        odometry_lock.lock();
+        odometry.update(rpm);
+        odometry_lock.unlock();
+
+        // TODO(DBC): send the distance once OdometryData is finalised in Rivanna3S.dbc.
+        // The odometry branch did:
+        //     OdometryData msg{};
+        //     msg.distance = odometry.get_distance();
+        //     main_can.write(&msg);
+        // and the field names and units now depend on the new DBC.
+        clock.sleep_since(ODOMETRY_LOG_INTERVAL_MS);
+    }
 }
 
 void app_main() {
@@ -101,12 +137,19 @@ void app_main() {
 
     // HeartbeatSafetySystem::setup(&main_can, missed_heartbeat_callback, Node::TelemetryBoard);
     
-    static SPI sd_spi(SPI2_MOSI, SPI2_MISO, SPI2_SCK, 400000);
-    static SdCard sd_card(&sd_spi);
+    // fatfs_sd.cpp owns the SPI2 object; SPI::findSPIPins() won't let a second one claim the bus.
+    static SdCard sd_card(SD_get_spi());
     global_sd_card = &sd_card;
     sd_card.attach_to_log();
+
+    // The EEPROM shares SPI2 with the SD card, so it uses the SD driver's SPI object.
+    static EEPROM eeprom(SD_get_spi(), EEPROM_SELECT, EEPROM_WRITE, EEPROM_HOLD);
+    global_eeprom = &eeprom;
+
+    odometry_thread.start(log_odometry);
     
     main_can.register_always_callback(handle_all_messages);
+    main_can.register_callback(MotorControllerPowerStatus::get_message_ID(), handle_motor_controller_power_status);
     radio_thread.start(radio_forward_thread);
 
     Clock::sleep_forever();

@@ -32,6 +32,13 @@ static SPI* SD_SPI(void)
     return &sd_spi;
 }
 
+/* The SPI2 bus is shared with the TelemetryBoard EEPROM. SPI::findSPIPins() only
+ * lets one SPI object claim a peripheral, so the EEPROM driver borrows this one. */
+SPI* SD_get_spi(void)
+{
+    return &sd_spi;
+}
+
 
 /***************************************
  * SPI functions

@@ -60,6 +60,12 @@ void SD_TimerProc(void);
 
 #define SPI_TIMEOUT 100
 
+#ifdef __cplusplus
+class SPI;
+/* SPI object the SD card driver owns; shared with the EEPROM on the same bus. */
+SPI* SD_get_spi(void);
+#endif
+
 extern SPI_HandleTypeDef 	hspi2;
 #define HSPI_SDCARD		 	&hspi2
 #define	SD_CS_PORT			GPIOB
