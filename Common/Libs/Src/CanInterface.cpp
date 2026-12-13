@@ -45,7 +45,7 @@ int CanInterface::write(SerializedCanMessage *msg) {
     if (status == 0) {
         char data_hex[17]; // 16 bytes + null terminator
         bytes_to_hex(msg->data, msg->len, data_hex, sizeof(data_hex));
-        log_debug("CanInterface: Sent CAN message with ID %d Length %d Data 0x%s", msg->id, msg->len, data_hex);
+        log_debug("CanInterface: Sent CAN message with ID %lu Length %d Data 0x%s", static_cast<unsigned long>(msg->id), msg->len, data_hex);
     }
     return status;
 }
@@ -60,7 +60,7 @@ int CanInterface::write(CanMessage *msg) {
     return write(&scm);
 }
 
-int CanInterface::register_callback(uint16_t msg_id, CanCallback callback)
+int CanInterface::register_callback(uint32_t msg_id, CanCallback callback, bool extended)
 {
     if (!callback) {
         return -1;
@@ -73,8 +73,9 @@ int CanInterface::register_callback(uint16_t msg_id, CanCallback callback)
         return -2;
     }
 
-    CANid_arr[num_callbacks] = msg_id;
-    callback_arr[num_callbacks] = callback;
+    callbacks[num_callbacks].id = msg_id;
+    callbacks[num_callbacks].callback = callback;
+    callbacks[num_callbacks].extended = extended;
 
     num_callbacks++;
 
@@ -135,7 +136,7 @@ void CanInterface::handle(const SerializedCanMessage &msg)
 {
     char data_hex[17]; // 16 bytes + null terminator
     bytes_to_hex(msg.data, msg.len, data_hex, sizeof(data_hex));
-    log_debug("CanInterface: Received CAN message with ID %d Length %d Data 0x%s", msg.id, msg.len, data_hex);
+    log_debug("CanInterface: Received CAN message with ID %lu Length %d Data 0x%s", static_cast<unsigned long>(msg.id), msg.len, data_hex);
 
     CanCallback cb = nullptr;
     CanCallback always_cb = nullptr;
@@ -143,8 +144,8 @@ void CanInterface::handle(const SerializedCanMessage &msg)
     callback_lock.lock();
 
     for (int i = 0; i < num_callbacks; ++i) {
-        if (CANid_arr[i] == msg.id) {
-            cb = callback_arr[i];
+        if ((callbacks[i].id == msg.id) && (callbacks[i].extended == msg.extended)) {
+            cb = callbacks[i].callback;
             break;
         }
     }

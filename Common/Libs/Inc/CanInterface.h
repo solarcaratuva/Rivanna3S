@@ -122,24 +122,27 @@ public:
     /**
      * @brief Register a callback for a specific CAN message ID
      * 
-     * When a CAN frame with the given @p msg_id is received, the corresponding
-     * callback will be invoked with the deserialized message as its argument.
+     * When a CAN frame with the given @p msg_id and ID type is received, the
+     * corresponding callback will be invoked with the deserialized message as its argument.
      * The callback is executed in the context of the handler thread.
      * 
-     * @warning Only one callback per CAN ID is supported. Registering multiple callbacks
-     *          for the same ID will result in only the first registered callback being invoked.
+     * @warning Only one callback per CAN ID and ID type is supported. Registering multiple
+     *          callbacks for the same pair will result in only the first registered callback being invoked.
      * @warning Maximum of 16 callbacks can be registered (configurable via max_callbacks).
      * 
-     * @param msg_id The CAN identifier (11-bit standard ID: 0x000 - 0x7FF) to associate with this callback
+     * @param msg_id The CAN identifier to associate with this callback (11-bit standard:
+     *               0x000 - 0x7FF, 29-bit extended: 0x00000000 - 0x1FFFFFFF)
      * @param callback Function pointer of type CanCallback to be invoked when a
      *                 message with the given ID is received. Must not be nullptr.
+     * @param extended True to match 29-bit extended frames, false (default) to match
+     *                 11-bit standard frames
      * 
      * @return int Status code:
      *         - 0: Success
      *         - -1: callback is nullptr
      *         - -2: Internal callback map is full (maximum callbacks already registered)
      */
-    int register_callback(uint16_t msg_id, CanCallback callback);
+    int register_callback(uint32_t msg_id, CanCallback callback, bool extended = false);
 
     /**
      * @brief Register a callback that is invoked for every received CAN message
@@ -195,7 +198,7 @@ private:
     DigitalOut standby_pin;                      ///< Standby pin for controlling CAN transceiver power state
     bool    receiverRunning;                      ///< Flag to control receiver thread execution
     Thread  receiver_thread_handle;               ///< Background thread for hardware CAN reception
-    Lock    callback_lock;                        ///< Mutex protecting callback arrays and registration
+    Lock    callback_lock;                        ///< Mutex protecting callbacks and registration
     CanNetwork network;                        ///< CAN network type (Main or Motor)
     uint32_t last_rx_lost_warn_time_ms = 0;     ///< When the RX FIFO loss warning last fired
     uint32_t last_reported_rx_lost_count = 0;     ///< Last hardware RX FIFO loss count reported
@@ -203,10 +206,16 @@ private:
     int num_callbacks = 0;                        ///< Current number of registered ID-specific callbacks
 
     static constexpr int max_callbacks = 16;      ///< Maximum number of ID-specific callbacks
-
-    uint16_t      CANid_arr[max_callbacks];      ///< Array of registered CAN IDs
-    CanCallback callback_arr[max_callbacks];     ///< Array of callbacks corresponding to CAN IDs
     CanCallback alwayscallback;                  ///< Callback invoked for every received message
+
+    /** @brief One ID-specific callback registration */
+    struct CallbackEntry {
+        uint32_t    id;                          ///< CAN identifier to match
+        CanCallback callback;                    ///< Callback to invoke on a match
+        bool        extended;                    ///< True for a 29-bit ID, false for 11-bit
+    };
+
+    CallbackEntry callbacks[max_callbacks];      ///< Registered ID-specific callbacks
 
     /**
      * @brief Background receiver loop entry point (runs in dedicated thread)

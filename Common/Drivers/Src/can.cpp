@@ -155,6 +155,12 @@ int CAN::write(const SerializedCanMessage *msg)
     txHeader.Identifier = msg->id;
     txHeader.DataLength = bytesToDlc(msg->len);
 
+    if (msg->extended == true){
+        txHeader.IdType = FDCAN_EXTENDED_ID;
+    } else {
+        txHeader.IdType = FDCAN_STANDARD_ID;
+    }
+
     HAL_StatusTypeDef status = HAL_FDCAN_AddMessageToTxFifoQ(hfdcan, &txHeader, const_cast<uint8_t *>(msg->data));
     if (status != HAL_OK)
     {
@@ -215,7 +221,8 @@ int CAN::read(SerializedCanMessage *msg)
         return 2;
     }
 
-    msg->id = static_cast<uint16_t>(rxHeader.Identifier);
+    msg->id = rxHeader.Identifier;
+    msg->extended = (rxHeader.IdType == FDCAN_EXTENDED_ID);
     msg->len = dlcToBytes(rxHeader.DataLength);
     memcpy(msg->data, rxData, msg->len);
 

@@ -127,15 +127,46 @@ void set_motor_status()
         motor_can_struct.throttle = current_throttle;
         motor_can_struct.regen_braking = regen;
         main_can.write(&motor_can_struct);
+
+        SerializedCanMessage frame_request = {};
+        frame_request.id = 0x08F89540;
+        frame_request.extended = true;
+        frame_request.len = 1;
+        frame_request.data[0] = 0x07;
+        motor_can.write(&frame_request);
+
         motor_control_clock.sleep_since(MOTOR_CONTROL_PERIOD);
     }
 }
 
 void forward_motor_can_message(const SerializedCanMessage &msg)
 {
-    FaultHandler::check_for_any_faults(msg); //can't see the fowarding messages in the maincan callback
-
     SerializedCanMessage forwarded_msg = msg;
+
+    // Translate the motor controller's 29-bit replies to our 11-bit IDs
+    if (forwarded_msg.extended)
+    {
+        switch (forwarded_msg.id)
+        {
+        case 0x08850225:
+            forwarded_msg.id = MotorControllerPowerStatus::get_message_ID();
+            forwarded_msg.extended = false;
+            break;
+        case 0x08950225:
+            forwarded_msg.id = MotorControllerDriveStatus::get_message_ID();
+            forwarded_msg.extended = false;
+            break;
+        case 0x08A50225:
+            forwarded_msg.id = MotorControllerError::get_message_ID();
+            forwarded_msg.extended = false;
+            break;
+        default:
+            break;
+        }
+    }
+
+    FaultHandler::check_for_any_faults(forwarded_msg); //can't see the fowarding messages in the maincan callback
+
     main_can.write(&forwarded_msg);
 }
 

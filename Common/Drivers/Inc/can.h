@@ -15,9 +15,10 @@
  * suitable for direct transmission over the CAN bus or received from it.
  */
 struct SerializedCanMessage {
-    uint16_t id;       ///< CAN identifier (11-bit standard ID, range: 0x000 - 0x7FF)
+    uint32_t id;       ///< CAN identifier (11-bit standard or 29-bit extended, see extended)
     uint8_t  len;      ///< Number of data bytes in the payload (0..8)
     uint8_t  data[8];  ///< Message payload data
+    bool  extended = false;  ///< True for a 29-bit extended ID, false (default) for 11-bit standard
 };
 
 /**
@@ -67,7 +68,7 @@ struct CanMessage {
  * 
  * Features:
  * - Thread-safe operation using FreeRTOS locks
- * - Standard CAN (11-bit identifiers)
+ * - Standard (11-bit) and extended (29-bit) identifiers
  * - Classic CAN frame format (up to 8 bytes)
  * - Configurable baudrate
  * - Automatic pin mapping and peripheral initialization
