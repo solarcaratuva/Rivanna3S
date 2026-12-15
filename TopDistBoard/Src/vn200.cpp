@@ -7,7 +7,7 @@
 
 /* ---- Binary packet parser constants ----------------------------------------
  *
- * Link runs at 921600 baud
+ * Link runs at 115200 baud
  *
  * Packet layout (from VN-200 binary output protocol):
  *   idx 0        0xFA sync byte
@@ -45,8 +45,8 @@
 #define PAYLOAD_END 109      // HEADER_END + 101 payload bytes
 #define PACKET_LEN 111       // HEADER_END + payload (101) + CRC (2)
 
-// Output is configured for 100 Hz (see $VNWRG,75 divisor in init()), so a frame
-// period is 10 ms. Both timeouts are sized to ride out one full inter-frame gap.
+// Output is configured for 50 Hz (see $VNWRG,75 divisor in init()), so a frame
+// period is 20 ms. Both timeouts are sized to ride out one full inter-frame gap.
 #define SYNC_TIMEOUT_MS 20
 #define FRAME_TIMEOUT_MS 20
 
@@ -116,13 +116,13 @@ bool VN200::init()
     /*
     75     Register 75
     1      UART-1
-    8      800 Hz / 8 = 100 Hz
+    16     800 Hz / 16 = 50 Hz
     0B     Common + Time + GNSS groups
     11EA   Common outputs
     0200   TimeStatus
     0618   GNSS status/uncertainty outputs
     */
-    if (send_ascii_command("$VNWRG,75,1,8,0B,11EA,0200,0618*XX\r\n") == false)
+    if (send_ascii_command("$VNWRG,75,2,16,0B,11EA,0200,0618*XX\r\n") == false)
     {
         return false;
     }
@@ -352,6 +352,9 @@ bool VN200::send_ascii_command(const char *cmd)
     const char errorPrefix[] = "$VNERR";
     const size_t PREFIX_LEN = 6; // "$VNERR", "$VNASY", "$VNWRG" are all 6 chars
 
+    // A stream at the wrong baud never goes quiet, so don't wait forever
+    const uint32_t start_time = Clock::get_current_time();
+
     while (true)
     {
         char buffer[64] = {};
@@ -359,6 +362,10 @@ bool VN200::send_ascii_command(const char *cmd)
 
         for (size_t i = 0; i < sizeof(buffer) - 1; i++)
         {
+            if (Clock::get_current_time() - start_time >= 1500)
+            {
+                return false; // gave up
+            }
             int rc = serial.read((uint8_t *)buffer + i, 1, 1000);
             if (rc == -2)
             {
@@ -375,7 +382,10 @@ bool VN200::send_ascii_command(const char *cmd)
             }
         }
 
-        if (got_line == false)
+        // An overrun can cut a long reply short. The first PREFIX_LEN characters
+        // are enough to tell success from error, so keep those partial lines.
+        bool is_reply = strncmp(cmd, buffer, PREFIX_LEN) == 0 || strncmp(errorPrefix, buffer, PREFIX_LEN) == 0;
+        if (got_line == false && is_reply == false)
         {
             continue; // new line is junk data so skip the read next iteration
         }
