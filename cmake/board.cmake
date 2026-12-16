@@ -110,6 +110,7 @@ set(BOARD_LINK_OPTIONS
   -Wl,--gc-sections
   -static
   --specs=nano.specs
+  -Wl,-u,_printf_float
   -Wl,--start-group
   -lc -lm -lstdc++
   -lsupc++
