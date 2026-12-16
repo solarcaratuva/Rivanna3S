@@ -24,8 +24,8 @@ bool flashHazards = false;
 
 #define SIGNAL_FLASH_PERIOD 500
 #define PEDAL_STATUS 100
-#define THROTTLE_VOLTAGE_LOW 0.82
-#define THROTTLE_VOLTAGE_HIGH 3.3
+#define THROTTLE_VOLTAGE_LOW 0.82 // 0.76
+#define THROTTLE_VOLTAGE_HIGH 3.3 // 3.99
 #define THROTTLR_VOLTAGE_DIFFERENCE (THROTTLE_VOLTAGE_HIGH - THROTTLE_VOLTAGE_LOW)
 
 CanInterface main_can(CAN_TX, CAN_RX, CAN_STANDBY, 250000, CanNetwork::Main);
@@ -89,9 +89,9 @@ void send_pedal_status()
         const uint16_t current_throttle = read_throttle();
 
         PedalStatus msg{};
-        msg.throttle_pedal = current_throttle;
+        msg.set_throttle_pedal(current_throttle);
 
-        msg.brake_pedal = static_cast<uint16_t>(brake_pedal.read()); //brake pedal is analog signal which needs to be scaled.
+        msg.set_brake_pedal(brake_pedal.read()); // brake pedal is analog signal which needs to be scaled.
         
         main_can.write(&msg);
         pedal_status_clock.sleep_since(PEDAL_STATUS);
